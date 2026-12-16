@@ -4,9 +4,6 @@
 
 AirChord is a desktop instrument that uses a webcam and a microphone. One hand picks the root note, the other hand picks the chord type, and a built-in piano synthesizer plays it. In Auto Chord mode it listens to your voice, works out the key, and chooses chords that fit what you're singing.
 
-<!-- DEMO: replace with a 10–15 second GIF of gesture mode, then auto-chord mode -->
-<p align="center"><i>Demo GIF coming soon</i></p>
-
 ---
 
 ## The problem
