@@ -1,123 +1,131 @@
-# AirChord: Empowering Musical Expression Through Spatial Gestures and Intelligent Accompaniment
+# AirChord
 
-AirChord is an impact-driven, real-time computer vision and digital signal processing (DSP) application that democratizes music creation. By transforming physical hand gestures and vocal pitch into rich, expressive piano accompaniment, AirChord breaks down the physical and technical barriers of traditional instrument performance, enabling singers, educators, and creators to perform and harmonize instantly.
+**Play piano chords with your hands in the air, or just sing and let AirChord accompany you.**
 
----
+AirChord is a desktop instrument that uses a webcam and a microphone. One hand picks the root note, the other hand picks the chord type, and a built-in piano synthesizer plays it. In Auto Chord mode it listens to your voice, works out the key, and chooses chords that fit what you're singing.
 
-## 🌟 The Problem & Impact
-
-### The Problem
-Traditional musical instruments require years of fine motor training, physical dexterity, and music theory comprehension to play expressive chord accompaniments. This steep learning curve excludes millions of passionate vocalists, hobbyists, and individuals with physical accessibility challenges from experiencing the joy of live instrumental performance.
-
-### The Impact (AirChord's Solution)
-AirChord provides a zero-hardware-cost, screen-spatial instrument that bridges the gap between intent and performance. 
-- **Accessibility:** Enables individuals with physical limitations to play full polyphonic chord progressions using simple hand postures.
-- **Vocal Harmony Automation:** Employs real-time machine learning (Markov Chain progression matching) and DSP-driven pitch tracking to follow a singer's voice, playing perfectly voiced, synchronized accompaniments automatically.
-- **Creative Freedom:** Allows vocalists to focus entirely on their vocal performance while the system dynamically handles tempo syncing, key changes, and harmonic resolutions.
+<!-- DEMO: replace with a 10–15 second GIF of gesture mode, then auto-chord mode -->
+<p align="center"><i>Demo GIF coming soon</i></p>
 
 ---
 
-## 🛠️ Tech Stack & Architecture
+## The problem
 
-AirChord is built entirely in Python using a highly responsive, multi-threaded architecture designed to keep audio latency sub-50ms and video processing at a stable 30 FPS.
+Accompanying yourself on piano takes years of practice: finger technique, chord shapes and music theory. Many singers and beginners can hear the chords they want but can't play them. AirChord removes the instrument: hand shapes become chords, and in Auto Chord mode your voice drives the harmony. All it needs is a laptop webcam and microphone.
 
-| Component | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Core Runtime** | Python 3.10+ | Primary language powering concurrent processing, computer vision, and DSP pipelines. |
-| **Computer Vision** | Google MediaPipe | Runs a lightweight 3D Hand Landmarker TFLite model on the CPU to detect 21 spatial coordinates per hand. |
-| **Signal Processing** | NumPy | Powering real-time additive synthesizer wave generation, Fast Fourier Transforms (FFT), and DSP windowing functions. |
-| **Audio I/O** | PortAudio / `sounddevice` | Low-latency audio rendering callback thread running at 44.1 kHz, and microphone capture stream. |
-| **Machine Learning** | Custom Markov HMM | Probabilistic chord progression generator that combines melody emission matching with pop/classical transition probability matrices. |
-| **Desktop UI** | PyQt6 | Frosted glassmorphism interface utilizing custom `QPainter` rendering for the animated virtual piano keys. |
+## Features
 
----
+- **Gesture mode:** finger counts and hand tilt on two hands select any of 12 root notes and 11 chord types.
+- **Auto Chord mode:** real-time pitch detection, key detection and a Markov-model chord predictor follow your singing.
+- **Tempo following:** the arpeggiator matches the speed of your singing, using the gaps between vocal onsets.
+- **Built-in piano synth:** no samples or MIDI device needed. Chords are voiced with a bass note, the middle chord tones and an optional upper fifth.
+- **Controls:** arpeggio patterns (Up, Down, Up/Down, Random, Broken), sustain, inversions, octave (low, mid, high), transpose (±12 semitones), volume and a panic button.
+- **Live feedback:** a mirrored camera view with the hand skeleton drawn on it, the current chord name, note badges and an animated piano keyboard.
 
-## 🚀 Local Installation
+## Gesture map
 
-Get AirChord running on your local machine with these setup instructions.
+The camera view is mirrored, so it works like a mirror. Tilting a hand more than 25° picks the second option.
 
-### Prerequisites
-- **Python:** Python 3.10 or 3.11 is recommended.
-- **Peripherals:** A functioning webcam and microphone.
-- **Supported OS:** Windows, macOS, or Linux.
+| Fingers | Left hand: root (upright / tilted) | Right hand: chord (upright / tilted) |
+|:-:|:-:|:-:|
+| 0 (fist) | A / A# | Mute / Power chord |
+| 1 | C / C# | Major / Major 7 |
+| 2 | D / D# | Minor / Minor 7 |
+| 3 | E / F | Dominant 7 / Half-dim 7 |
+| 4 | F / F# | Sus4 / Sus2 |
+| 5 | G / G# | Diminished / Augmented |
 
-### Setup Instructions
+## Architecture
 
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/your-username/airchord.git
-   cd airchord
-   ```
+```mermaid
+flowchart LR
+    subgraph Video["Camera thread (QThread)"]
+        CAM[Webcam frame<br/>OpenCV] --> HL[MediaPipe Hand Landmarker<br/>21 3D points per hand]
+    end
+    subgraph Gesture["Gesture pipeline"]
+        HL --> GR[Gesture recognizer<br/>finger count + tilt]
+        GR --> SM[Temporal smoother<br/>sliding-window vote]
+    end
+    subgraph Voice["Microphone callback"]
+        MIC[Mic audio<br/>sounddevice] --> PD[Pitch detection<br/>FFT autocorrelation]
+        PD --> KD[Key detection<br/>pitch-class histogram]
+        KD --> ML[Chord predictor<br/>Markov transitions × melody fit]
+    end
+    SM --> MT[Music theory<br/>chord voicing]
+    ML --> MT
+    MT --> AE[Audio engine<br/>additive piano synth + arpeggiator]
+    AE --> OUT[Speakers]
+    SM --> UI[PyQt6 UI<br/>video, chord, piano]
+    ML --> UI
+```
 
-2. **Configure Virtual Environment (Recommended):**
-   ```bash
-   python -m venv venv
-   # On Windows:
-   .\venv\Scripts\activate
-   # On macOS/Linux:
-   source venv/bin/activate
-   ```
+Video, microphone input and audio output each run on their own thread or callback, so hand tracking never blocks sound.
 
-3. **Install Dependencies:**
-   Install both standard and system-level audio dependencies.
-   ```bash
-   pip install -r requirements.txt
-   pip install sounddevice
-   ```
-   *(Note: Ensure you have system-level PortAudio installed. On macOS: `brew install portaudio`)*
+## How it works
 
-4. **Verify Model Assets:**
-   Ensure `hand_landmarker.task` is located in the root directory. If it is missing, download the Hand Landmarker task file from Google MediaPipe and place it in the project root.
+| Stage | Approach | File |
+|---|---|---|
+| Hand tracking | MediaPipe Tasks Hand Landmarker (`hand_landmarker.task`), up to 2 hands | `hand_detector.py`, `camera.py` |
+| Finger counting | A finger counts as extended if its tip is more than 1.22× as far from the wrist as its knuckle is (3D distance, so it still works when the hand is rotated) | `gesture_recognizer.py` |
+| Tilt | Angle of the wrist-to-middle-knuckle line from vertical | `gesture_recognizer.py` |
+| Smoothing | 3-frame window: two matching frames in a row are accepted at once, otherwise a majority vote | `gesture_smoothing.py` |
+| Pitch | Hann window, FFT autocorrelation, YIN-style first dip; 60–1200 Hz range, silence and confidence gates, median smoothing | `pitch_detector.py` |
+| Key | Decaying histogram of sung pitch classes, matched against major and minor scale templates | `pitch_detector.py` |
+| Chord choice | Next chord = transition probability (hand-tuned from common progressions such as I–V–vi–IV) × how well the sung note fits each chord | `chord_ml_model.py` |
+| Sound | Additive synthesis (fundamental + soft 2nd harmonic), exponential decay envelope, gain staging | `audio_engine.py` |
 
-5. **Run the Application:**
-   ```bash
-   python main.py
-   ```
+## Tech stack
 
----
+Python · OpenCV · MediaPipe · NumPy · sounddevice (PortAudio) · PyQt6
 
-## 🎮 Usage Rules & Interface Control
+## Run it
 
-AirChord supports two distinct, highly responsive modes of operation.
+You need Python 3.10 or newer (with a MediaPipe wheel for your version), a webcam and a microphone.
 
-### 1. Gesture Performance Mode (Manual)
-Hold up your hands in front of the camera (default mode). The camera stream is mirrored to act as a natural reflection.
-- **Left Hand (Root Note):** Controls the root pitch of the chord.
-  - ✊ **0 Fingers (Fist):** A note (tilt hand >25° for A#)
-  - ☝️ **1 Finger:** C note (tilt hand >25° for C#)
-  - ✌️ **2 Fingers:** D note (tilt hand >25° for D#)
-  - 🤟 **3 Fingers:** E note (tilt hand >25° for F)
-  - ✋ **4 Fingers:** F note (tilt hand >25° for F#)
-  - 🖐️ **5 Fingers:** G note (tilt hand >25° for G#)
-- **Right Hand (Chord Quality):** Controls the harmonic flavor/type.
-  - ✊ **0 Fingers (Fist):** Stop/Mute Chord
-  - ☝️ **1 Finger:** Major chord
-  - ✌️ **2 Fingers:** Minor chord
-  - 🤟 **3 Fingers:** Dominant 7th chord
-  - ✋ **4 Fingers:** Sus4 chord
-  - 🖐️ **5 Fingers:** Diminished chord
+```bash
+git clone https://github.com/r-utuja/airchord.git
+cd airchord
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python main.py
+```
 
-### 2. Auto-Chord Mode (Autonomous)
-Toggle **AUTO CHORD: ON** in the header.
-- **Singing Pitch Tracking:** Sing a monophonic pitch. AirChord will track your pitch class (C, D, E...) using real-time autocorrelation.
-- **Intelligent Accompaniment:** The custom Markov HMM model matches your sung notes to a detected key scale and plays harmonically resolved chords automatically.
-- **Rhythmic Syncing:** The vocal onset tracker calculates your singing tempo and automatically aligns the arpeggiator speed (BPM) to match.
+On macOS, install PortAudio first: `brew install portaudio`. The hand-tracking model (`hand_landmarker.task`) is included in the repo.
 
-### ⚙️ Performance Adjustments
-- **Sustain:** Toggle **SUSTAIN** ON/OFF to control whether notes ring out smoothly or end in a staccato decay.
-- **Octave Register:** Instantly switch between **LOW** (Octave 2), **MID** (Octave 3), and **HIGH** (Octave 4) registers.
-- **Transpose:** Transpose key centers on the fly by semitones (`-12` to `+12`) using the semitone controls.
+Tuning options (camera resolution, tilt threshold, smoothing window, default octave and tempo) are in [`config.py`](config.py).
 
----
+## Project structure
 
-## ⚙️ Configuration Guidelines
+```
+main.py                app entry point, wires the components together
+ui.py                  PyQt6 main window, controls, gesture guide
+piano_widget.py        animated keyboard (QPainter)
+camera.py              webcam capture thread
+hand_detector.py       MediaPipe wrapper and landmark drawing
+gesture_recognizer.py  landmarks to root note and chord type
+gesture_smoothing.py   frame-to-frame stabilisation
+pitch_detector.py      mic input, pitch, key and tempo tracking
+chord_ml_model.py      Markov chord-progression predictor
+music_theory.py        chord formulas and voicings
+audio_engine.py        piano synthesizer and arpeggiator
+config.py              tunable constants
+```
 
-All default threshold behaviors can be adjusted in the [`config.py`](file:///C:/Users/Admin/Documents/antigravity/silly-galileo/config.py) file:
+## Challenges
 
-- **Camera Calibration:** Modify `CAMERA_WIDTH`, `CAMERA_HEIGHT`, and `CAMERA_FPS` to match your webcam's capabilities.
-- **Hand Sensitivity:**
-  - Adjust `TILT_THRESHOLD_DEGREES` (default: `25.0`) to increase or decrease the tilt threshold required to toggle sharp/flat notes.
-  - Modify `SMOOTHING_WINDOW_SIZE` (default: `3`) to balance gesture responsiveness against camera noise. A smaller window size is more reactive but can be twitchy under poor lighting.
-- **Default Accompaniment:**
-  - `DEFAULT_OCTAVE` (default: `3`) configures the base voicing range.
-  - `ARPEGGIO_BPM` (default: `110`) sets the default arpeggiation speed when vocal sync is disabled.
+- **Latency vs. flicker:** raw per-frame gestures flicker between chords. A plain majority vote adds lag, so the smoother accepts a gesture at once when two frames in a row agree and only falls back to voting when they don't.
+- **Rotation:** comparing 2D finger positions fails when the hand turns, so finger counting uses 3D distances from the wrist instead.
+- **Real-time audio:** the synth runs inside the audio callback with locks around shared state, and the camera work stays off the UI thread so the audio never stutters.
+- **Jumpy auto-chords:** choosing a chord from the current note alone changes chords on every note. Weighting by transition probabilities from the previous chord makes the progressions sound musical.
+
+## Possible improvements
+
+- Learn the transition matrix from a chord dataset instead of setting it by hand
+- Use Viterbi decoding over a short window instead of a greedy choice for each note
+- Add MIDI output so AirChord can drive any software instrument
+- Add unit tests for the gesture mapping and chord voicing
+
+## License
+
+MIT. See [LICENSE](LICENSE).
